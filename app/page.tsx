@@ -1,65 +1,168 @@
 import Image from "next/image";
+import Link from "next/link";
 
-export default function Home() {
+import {
+  formatLabel,
+  getPokemonByNameOrId,
+  getPokemonPage,
+  getTypeClass,
+} from "@/lib/pokeapi";
+
+type HomeProps = {
+  searchParams: Promise<{
+    page?: string;
+    search?: string;
+  }>;
+};
+
+export default async function Home({ searchParams }: HomeProps) {
+  const { page, search } = await searchParams;
+  const currentPage = Number(page) > 0 ? Number(page) : 1;
+  const searchTerm = search?.trim() ?? "";
+  const isSearching = searchTerm.length > 0;
+
+  const pageData = isSearching ? null : await getPokemonPage(currentPage);
+  const searchedPokemon = isSearching
+    ? await getPokemonByNameOrId(searchTerm)
+    : null;
+
+  const pokemonList = searchedPokemon
+    ? [
+        {
+          id: searchedPokemon.id,
+          name: searchedPokemon.name,
+          image: searchedPokemon.artwork || searchedPokemon.image,
+          types: searchedPokemon.types,
+        },
+      ]
+    : pageData?.pokemon ?? [];
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+    <main className="page-shell">
+      <section className="hero-simple">
+        <p className="eyebrow">Next.js + PokeAPI</p>
+        <h1>Pokedex</h1>
+        <form className="search-bar hero-search" action="/">
+          <input
+            type="text"
+            name="search"
+            placeholder="Buscar por nome ou ID"
+            defaultValue={searchTerm}
+            aria-label="Buscar Pokemon por nome ou ID"
+          />
+          <button type="submit">Buscar</button>
+        </form>
+
+        <div className="hero-actions">
+          <span className="hero-badge">Busca inteligente</span>
+          <span className="hero-badge">Rota /pokemon/[id]</span>
+          <span className="hero-badge">Paginacao</span>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+      </section>
+
+      <section className="catalog-panel panel">
+        <div className="section-heading">
+          <div>
+            <span className="eyebrow">
+              {isSearching ? "Resultado da busca" : "Catalogo principal"}
+            </span>
+            <h2>
+              {isSearching
+                ? searchedPokemon
+                  ? `1 Pokemon encontrado para "${searchTerm}"`
+                  : `Nenhum Pokemon encontrado para "${searchTerm}"`
+                : `${pageData?.totalCount ?? 0} Pokemon disponiveis`}
+            </h2>
+          </div>
+
+          {isSearching ? (
+            <Link className="ghost-link" href="/" scroll={false}>
+              Limpar busca
+            </Link>
+          ) : (
+            <span className="page-indicator">
+              Pagina {pageData?.page} de {pageData?.totalPages}
+            </span>
+          )}
         </div>
-      </main>
-    </div>
+
+        {pokemonList.length > 0 ? (
+          <div className="pokemon-grid">
+            {pokemonList.map((pokemon) => (
+              <Link
+                key={pokemon.id}
+                href={`/pokemon/${pokemon.id}`}
+                className="pokemon-card"
+              >
+                <div className="card-topline">
+                  <span>#{pokemon.id.toString().padStart(3, "0")}</span>
+                  <span>Ver detalhes</span>
+                </div>
+                <Image
+                  src={pokemon.image}
+                  alt={formatLabel(pokemon.name)}
+                  className="pokemon-image"
+                  width={240}
+                  height={240}
+                  priority={currentPage === 1 && pokemon.id <= 4}
+                />
+                <h3>{formatLabel(pokemon.name)}</h3>
+                {pokemon.types.length > 0 ? (
+                  <div className="type-row">
+                    {pokemon.types.map((type) => (
+                      <span
+                        key={type}
+                        className={`type-pill ${getTypeClass(type)}`}
+                      >
+                        {formatLabel(type)}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="card-hint">Abra para ver tipos e stats</span>
+                )}
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state">
+            <h3>Nada por aqui ainda.</h3>
+            <p>
+              Tente buscar por outro nome ou ID, como <strong>25</strong> ou{" "}
+              <strong>pikachu</strong>.
+            </p>
+          </div>
+        )}
+
+        {!isSearching && pageData && (
+          <div className="pagination">
+            <Link
+              href={currentPage > 1 ? `/?page=${currentPage - 1}` : "/"}
+              scroll={false}
+              className={`page-link ${currentPage === 1 ? "disabled" : ""}`}
+              aria-disabled={currentPage === 1}
+              tabIndex={currentPage === 1 ? -1 : 0}
+            >
+              Anterior
+            </Link>
+            <Link
+              href={
+                currentPage < pageData.totalPages
+                  ? `/?page=${currentPage + 1}`
+                  : `/?page=${pageData.totalPages}`
+              }
+              scroll={false}
+              className={`page-link ${
+                currentPage >= pageData.totalPages ? "disabled" : ""
+              }`}
+              aria-disabled={currentPage >= pageData.totalPages}
+              tabIndex={currentPage >= pageData.totalPages ? -1 : 0}
+            >
+              Proxima
+            </Link>
+          </div>
+        )}
+      </section>
+    </main>
   );
 }
